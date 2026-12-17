@@ -1,0 +1,23 @@
+config/local.php
+config/*.bak
+*.bak
+
+uploads/*
+!uploads/.gitkeep
+!uploads/.htaccess
+!uploads/proofs/
+uploads/proofs/*
+!uploads/proofs/.htaccess
+!uploads/proofs/sample_*.png
+logs/*.log
+.env
+.env.*
+*.zip
+
+# AI tooling (not part of the project)
+graphify-out/
+.graphifyignore
+.impeccable/
+.claude/
+CLAUDE.md
+CSMS_TASK.md

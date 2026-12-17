@@ -1,0 +1,146 @@
+# CSMS Test Log
+
+Tested on XAMPP (PHP 8.5, MariaDB 10.11) on localhost, first on 2026-11-21.
+
+Re-tested on 2026-12-03 after the final changes: cases 1–10, 14–20, 22, 23, 25 and 38–42 were run again against `http://localhost/csms_ws101/` and all passed. The other cases were last run on 2026-11-21.
+
+Validation update on 2026-12-11: cases 11 and 43–64 were run against `http://localhost/csms_ws101/` (HTTP form posts, then the database was checked so only valid records were saved) and all passed. Case 64 is the automated rule check, run with `C:\xampp\php\php.exe tests/validation_test.php`.
+
+Archiving and record-code update on 2026-12-11: cases 17 and 65–81 were run against a local copy of the database with an admin and a technician account (HTTP requests, then the database and `logs/activity.log` were checked) and all passed.
+
+Before-repair photo and validation update on 2026-12-12: cases 82–93 were run against `http://localhost/csms_ws101/` with an admin and a technician account (HTTP requests, then the database was checked; the local database was backed up first and restored afterwards) and all passed. Case 94 is the automated rule check, run with `C:\xampp\php\php.exe tests/validation_test.php`. Case 94 replaces "5000" as an accepted model with a rejected one, because a model now needs a letter.
+
+Database constraint and before-repair video update on 2026-12-12: cases 95–100 were run with direct SQL against throwaway databases (a copy of the local data with `database/migrations/2026_12_12_ticket_check_constraints.sql` applied, and a fresh install from `csms_ws101.sql`); the working database `csms_ws101_db` was not changed. Cases 101–106 were run against `http://localhost/csms_ws101/` with HTTP requests as admin, joshua and rexter, then the database and `uploads/proofs/` were checked (the local database was backed up first and restored afterwards). Case 107 and screenshots 21–27 were taken in a browser the same way; the uploaded "photo" is a plain test PNG, not a picture of a device. Cases 108 and 109 are the automated checks. All passed. Screenshots exist only for cases 82, 85, 95, 98, 101, 103, 105 and 107; the evidence for the other cases, including 82–93, is the test script output.
+
+Documentation update on 2026-12-15: the automated checks (cases 108 and 109) were run again and passed, 149 and 17 checks with no failures; case 109 used a throwaway database installed from `csms_ws101.sql`. No other case was re-run.
+
+Assignment and reopening update on 2026-12-16: cases 110–116 were run with HTTP requests against a temporary copy of the app and a fresh install of `csms_ws101.sql` in a separate MariaDB server, and the database was checked after each request; all passed. The same requests were first run against the previous version, where cases 110, 112, 114 and 115 failed. The working database `csms_ws101_db` was not changed, and no other case was re-run.
+
+Name and email validation update on 2026-12-17: cases 117–120 were run with HTTP requests against the app connected to a temporary copy of the database in a separate MariaDB server, and the `customers` and `users` tables were checked to be unchanged after the rejected requests. Case 121 was run in a browser the same way, and case 122 is the automated rule check. Cases 123 and 124 (customer list) were run in a browser on a fresh install of `csms_ws101.sql` in the same separate server. All passed. The working database `csms_ws101_db` was not changed, and no other case was re-run.
+
+| # | Test case | Input | Expected result | Actual result | Pass/Fail |
+|---|-----------|-------|-----------------|---------------|-----------|
+| 1 | Login with correct credentials | admin / Admin@123 | Goes to the dashboard with a welcome message | Redirected to dashboard | Pass |
+| 2 | Login with wrong password | admin / wrongpass | Error message, no access | "Incorrect username or password." | Pass |
+| 3 | SQL injection attempt | `' OR '1'='1` as username | Rejected, no database error shown | "Incorrect username or password." | Pass |
+| 4 | Open a protected page while logged out | /pages/dashboard.php | Redirected to login | Redirected to login.php | Pass |
+| 5 | Technician opens an admin page | /pages/users/index.php as joshua | Blocked and redirected | "Access denied" and redirected to dashboard; attempt logged | Pass |
+| 6 | Register with a weak password | password "abc" | Validation error | "Use at least 8 characters with letters and numbers." | Pass |
+| 7 | Register with a taken username | username "joshua" | Duplicate error next to the field | "This username is already taken." | Pass |
+| 8 | Submit a customer form with empty and invalid fields | blank name, phone "123", email "bad" | One error per field, other values kept | 3 errors shown; address kept | Pass |
+| 9 | Add a customer with a duplicate email | ana.lim@email.com | Friendly duplicate message | "Another customer already uses this email." | Pass |
+| 10 | Create a customer | valid data | Saved and profile page shown | Redirected to customers/view.php | Pass |
+| 11 | Ticket with a due date before the received date | received 11-21, due 11-20 | Validation error | "Promised date cannot be earlier than the date received." | Pass |
+| 12 | Create a ticket with a blank cost | service Diagnostics | Cost uses the service base price | Saved with ₱300.00 | Pass |
+| 13 | Change ticket status to Released (after uploading proof) | status = released, note "Paid" | Status updated, released time set, note logged | Note: "Status changed: Ready for Pickup → Released. Paid" | Pass |
+| 14 | Search tickets | q=acer, status=released | Only matching tickets listed | 1 matching ticket | Pass |
+| 15 | Search with no results | customers q=zzz | Empty-state message | "No customers match "zzz"." | Pass |
+| 16 | View a ticket that does not exist | tickets/view.php?id=999 | "Not found" message, no crash | Redirected with "Ticket not found." | Pass |
+| 17 | Tickets can no longer be deleted | look for Delete on the ticket list and ticket page | No Delete button; `tickets/delete.php` removed | Only Archive is shown (see cases 70–78) | Pass |
+| 18 | Delete a customer who has devices | customer #1 | Blocked with a friendly message | "cannot be deleted because other records still use it." | Pass |
+| 19 | XSS attempt | name `<script>alert(1)</script>` | Shown as text, not run | Output escaped as `&lt;script&gt;` | Pass |
+| 20 | Forged delete request (bad CSRF token) | POST with csrf_token=nope | Rejected and logged | "Your session expired." Entry in error.log | Pass |
+| 21 | Upload a non-image as a profile photo | .txt file renamed to .jpg | Rejected | "Only JPG, PNG or WEBP images are allowed." | Pass |
+| 22 | Export tickets to CSV (admin) | status=pending | CSV file downloads | File with header and 2 rows | Pass |
+| 23 | Remember username cookie | tick "Remember my username" | Username pre-filled next time | Pre-filled after logout | Pass |
+| 24 | Toggle dark mode | click "Dark mode" | Theme changes and stays after reload | Cookie saved for 1 year | Pass |
+| 25 | Logout | click Log out | Session destroyed, back to login | Redirected to login; dashboard requires login again | Pass |
+| 26 | Mark Ready for Pickup without proof | ticket T-002 as rexter | Blocked | "Upload at least one photo or video of the finished work…" | Pass |
+| 27 | Upload proof photo + video + disguised PHP file | proof.png, clip.mp4, fake.jpg | Photo and video saved, fake file rejected | "2 file(s) uploaded. Skipped — fake.jpg…" | Pass |
+| 28 | Upload a 6 MB photo | big.png | Rejected | "photo is too large (max 5 MB)." | Pass |
+| 29 | Open a proof file directly or while logged out | /uploads/proofs/…, media.php as guest | Blocked | 403 / redirected to login | Pass |
+| 30 | Remove the last proof of a Ready ticket | Remove | Blocked | "must keep at least one proof file." | Pass |
+| 31 | Technician updates a ticket assigned to someone else | joshua on rexter's ticket | Blocked and logged | "Only the assigned technician or an admin can update this ticket." | Pass |
+| 32 | Technician opens a released ticket | joshua on T-001 | Read-only | "locked. Only an admin can change it." | Pass |
+| 33 | Claim an unassigned ticket | Assign to me | Ticket assigned, note logged | "The ticket is now assigned to you." | Pass |
+| 34 | Cancel a ticket without a reason | status = cancelled, empty note | Validation error | "Give a reason when cancelling a ticket." | Pass |
+| 35 | Log in before admin approval | new account testtech | Refused | "waiting for admin approval or has been disabled." | Pass |
+| 36 | Admin disables a logged-in technician | Disable | User signed out on next click | "Your account is no longer active." | Pass |
+| 37 | 6 wrong passwords in a row | username nobody | Locked for 15 minutes | "Too many failed attempts. Try again in 15 minute(s)." | Pass |
+| 38 | Open README, SQL file or logs in the browser | /README.md, /database/csms_ws101.sql | Blocked | 403 | Pass |
+| 39 | Technician opens the Reports page | /pages/reports.php as joshua | Blocked and redirected | "Access denied" and redirected to dashboard; attempt logged | Pass |
+| 40 | Reports with a preset range | Last 30 days | Totals and charts for that range | Range shows "Last 30 days" | Pass |
+| 41 | Reports with the end date before the start date | from 2026-12-01, to 2026-11-01 | Validation error, default range shown | "The end date cannot be before the start date." | Pass |
+| 42 | Reports with an impossible date | from 2026-02-30 | Validation error | "Enter a valid start date." | Pass |
+| 43 | Two customers with the same address | "Matina, Davao City" for two new customers | Both saved | Both saved, no duplicate error | Pass |
+| 44 | Customer email with characters after the extension | jun@gmail.com12332 | Validation error, not saved | "The email must end with a letters-only extension such as .com or .ph, with nothing after it." | Pass |
+| 45 | Customer email without a username | @gmail.com | Validation error | "Email needs exactly one @ with a name before it and a domain after it, like name@example.com." | Pass |
+| 46 | Customer email without a domain | jun@ | Validation error | "Email needs exactly one @ with a name before it and a domain after it, like name@example.com." | Pass |
+| 47 | Customer email with a space or two dots | ju n@gmail.com, jun@gmail..com | Validation error | "Email cannot contain spaces." / "The domain can only use letters, numbers and hyphens, with no dots next to each other, like gmail.com." | Pass |
+| 48 | Customer email or mobile already used | existing email / existing mobile | Still blocked | "This email is already used by another customer." / "This mobile number is already registered to another customer." | Pass |
+| 49 | New device with every required field empty | blank form | One error per field | "Owner is required.", "Device type is required.", "Brand is required.", "Model is required." | Pass |
+| 50 | Device brand with only numbers | 12345 | Validation error | "Brand must include at least one letter, like Acer or HP." | Pass |
+| 51 | Device brand with symbols | Acer!! | Validation error | "Brand can only use letters, numbers, spaces and . & ' + -" | Pass |
+| 52 | Device model starting with a symbol | @Aspire | Validation error | "Model can only use letters, numbers, spaces and . ( ) / + _ # -" | Pass |
+| 53 | Serial number with a space | SN 12 | Validation error | "Serial number cannot contain spaces." | Pass |
+| 54 | Device type not in the list (edited request) | Toaster | Validation error | "Select a valid Device type." | Pass |
+| 55 | Device owner not in the list (edited request) | 999999, abc | Validation error | "Select a valid Customer." | Pass |
+| 56 | Valid device, then the same serial again | Acer / Aspire 5 (A515-56) / ZZQA-0001 | First saved, second refused | Saved; then "This serial number is already registered." | Pass |
+| 57 | Ticket with Date received empty | blank | Validation error | "Date received is required." | Pass |
+| 58 | Ticket date in the wrong format | 12/11/2026 | Validation error | "Date received must be a real calendar date with a 4-digit year." | Pass |
+| 59 | Ticket with an impossible date | 2026-02-30, 2026-13-01, 20266-01-01 | Validation error, no rollover to March | "Date received must be a real calendar date with a 4-digit year." | Pass |
+| 60 | Ticket received in the future | tomorrow | Validation error | "Date received cannot be in the future. Use today or an earlier date." | Pass |
+| 61 | Promised date before Date received, together with another field error | received today, promised yesterday, no device | Both errors shown | "Device is required." and "Promised date cannot be earlier than the date received." | Pass |
+| 62 | Impossible promised date | 2026-04-31 | Validation error | "Promised date must be a real calendar date with a 4-digit year." | Pass |
+| 63 | Valid ticket dates and boundaries | received today + promised today; received yesterday + no promised date; promised 9999-12-31 | All saved | All three saved | Pass |
+| 64 | Automated validation rule check | tests/validation_test.php (86 checks: emails, brands, models, serials, device types, dates) | All checks pass | 86 PASS, 0 FAIL | Pass |
+| 65 | Ticket list shows codes | Tickets page | Codes like T-005, no old CS- codes | T-001 … T-007 shown | Pass |
+| 66 | Codes on the other lists | Customers, Devices, Services, Users | C-, D-, S-, U- codes shown | C-001, D-001, S-001, U-001 shown | Pass |
+| 67 | Search a ticket by code | q = T-005, t-5, 5 | Ticket 5 found each time | T-005 listed for all three | Pass |
+| 68 | Search a customer by code | q = c-2 | Customer 2 found | C-002 listed | Pass |
+| 69 | Dropdowns show codes | New ticket form | Device and service options start with their code | "D-001 · …", "S-001 · …" | Pass |
+| 70 | Archive a ticket (admin) | Archive on T-005, confirm | Hidden from the list, search and dashboard; archived time and admin saved | "Ticket T-005 archived. An admin can restore it from the Archived tab." | Pass |
+| 71 | Archive is logged | Activity log | Entry with user and time | "admin (admin) \| Archived ticket T-005" | Pass |
+| 72 | Archived tab | Tickets → Archived as admin | Archived tickets with date, archived by and Restore | T-005, "System Administrator", Restore button | Pass |
+| 73 | Open an archived ticket | tickets/view.php?id=5 | Archived banner; no edit, status or assignment controls | Banner shown, controls hidden | Pass |
+| 74 | Change an archived ticket | POST a status update / open the edit form | Blocked, nothing changed | Status POST: "This ticket is archived. An admin must restore it before it can be changed."; edit form redirects back; status unchanged | Pass |
+| 75 | Technician archives or restores | POST to tickets/archive.php as rexter | Refused | "Access denied" and redirected; ticket unchanged | Pass |
+| 76 | Technician opens the Archived tab | tickets/index.php?archived=1 as rexter | No Archived tab, no archived tickets | Normal active list shown | Pass |
+| 77 | Archive through a GET link | tickets/archive.php?id=5&action=archive | Not archived (POST only) | Redirected; ticket still active | Pass |
+| 78 | Restore a ticket (admin) | Restore on T-005, confirm | Back in lists and counts; logged | "Ticket T-005 restored."; "Restored ticket T-005" in the log | Pass |
+| 79 | New records get codes | add a customer and a ticket | Next codes assigned on save | C-006 and the next T- code saved | Pass |
+| 80 | Migration on an existing database | old schema + migration file, with a ticket id 1000 | Codes backfilled, nothing truncated | T-001 … T-007 and T-1000; fresh install from csms_ws101.sql also works | Pass |
+| 81 | Automated code and validation checks | tests/validation_test.php (100 checks) | All checks pass | 100 PASS, 0 FAIL | Pass |
+| 82 | Mark Diagnosing without a before-repair photo | T-004 (Pending) as admin, status = diagnosing | Blocked, status unchanged | "Upload a before-repair photo of the device before marking it Diagnosing."; still Pending | Pass |
+| 83 | Skip from Pending straight to In Repair without a photo | T-004, status = in_repair (edited request) | Blocked | Same message for In Repair; still Pending | Pass |
+| 84 | Photo in the wrong category or on the wrong ticket | after-repair photo on T-004; before-repair photo on T-007; stage = bogus (edited request) | None of them unlock Diagnosing on T-004 | Still blocked; the bogus stage was saved as After repair | Pass |
+| 85 | Before-repair notice on a Pending ticket | open T-004 with no before photo | Notice shown; the next-step button ("Mark as Diagnosing", built in view.php as "Mark as " + status name) replaced by an upload hint and a "Go to proof upload" link (see case 107) | "Before-repair photo needed." and "Upload a before-repair photo before marking it Diagnosing." | Pass |
+| 86 | Mark Diagnosing after a before-repair photo is uploaded | upload a PNG with stage Before repair, then status = diagnosing (admin on T-004; joshua on a ticket he claimed) | Status changed and logged | Both moved to Diagnosing; "Status changed: Pending → Diagnosing." in the progress log | Pass |
+| 87 | Remove the only before-repair photo of a Diagnosing ticket | Remove on T-004 | Blocked; after-repair files can still be removed | Before photo kept; the after-repair photo was removed | Pass |
+| 88 | Cancel a Pending ticket that has no photo | status = cancelled, note "Customer withdrew" | Allowed | Ticket cancelled | Pass |
+| 89 | Moving back to Diagnosing, and the Ready rule | T-002 (In Repair) to diagnosing, then to ready, with no photos | Both blocked with their own message | Before-repair message, then "Upload at least one photo or video of the finished work…" | Pass |
+| 90 | Customer address with only numbers | 777, then "Purok 2, Barangay San Isidro" | First rejected and not saved, second saved | "Use at least one letter, not only numbers or symbols.", then saved | Pass |
+| 91 | Device model with only numbers | 44444 | Validation error, not saved | "Model must include at least one letter, like Aspire 5." | Pass |
+| 92 | Serial number without a digit, then a valid device | ABCDEFG; then HP-250 G8 / LEN-M70-1102 | First rejected and not saved, second saved | "Serial number must include at least one digit, like 55555 or LEN-M70-1102.", then saved | Pass |
+| 93 | Reported issue with only numbers | 215632, then "Screen displays error 404" | First rejected and not saved, second saved as Pending | "Use at least one letter, not only numbers or symbols.", then saved | Pass |
+| 94 | Automated rule check | tests/validation_test.php (149 checks: adds serial digit, model letter, address and issue letter rules, and which status changes need a before photo) | All checks pass | 149 PASS, 0 FAIL | Pass |
+| 95 | Negative total cost, straight to the database | UPDATE total_cost = -1 and -500; INSERT with -1 (migrated copy and fresh install) | Rejected by the database | "#4025 CONSTRAINT `chk_tickets_cost` failed" each time (screenshot 26) | Pass |
+| 96 | Zero and positive total cost | UPDATE total_cost = 0, 100, 1500.50; INSERT with 0 | Accepted | All accepted (rolled back afterwards) | Pass |
+| 97 | Empty (NULL) total cost | UPDATE total_cost = NULL | Never stored as NULL, because the column is NOT NULL | XAMPP's MariaDB runs in non-strict mode, so NULL was stored as 0.00 with warning 1048; a strict-mode server rejects it | Pass |
+| 98 | Due date earlier than the date received | received 2026-12-01, due 2026-11-30 (UPDATE and INSERT) | Rejected by the database | "#4025 CONSTRAINT `chk_tickets_due` failed" (screenshot 27) | Pass |
+| 99 | Due date equal, later or empty | received 2026-12-01 with due 2026-12-01, 2026-12-05 and NULL | Accepted | All accepted | Pass |
+| 100 | Running the CHECK migration | the migration on a copy of the local data; again on the same copy; on a copy with a negative cost and an early due date; the rollback statement | Added once; second run refused; bad rows listed and the ALTER stops without changing data; rollback removes both | 0 → 2 constraints; "Duplicate CHECK constraint name"; step 1 listed T-001 and T-007, the ALTER failed with #4025 and the table checksum was unchanged; rollback left 0 | Pass |
+| 101 | Before-repair video | MP4 with stage Before repair on T-004 (admin); the same MP4 renamed .png and sent as image/png | Rejected with the photo-only message; no record and no file saved | "Before-repair evidence must be a photo. Videos are only allowed for other supported repair stages."; `ticket_proofs` and `uploads/proofs/` unchanged (screenshot 23) | Pass |
+| 102 | Photo and video in one Before repair upload | PNG and MP4, stage Before repair | Photo saved, video skipped | "1 file(s) uploaded. Skipped — clip.mp4: Before-repair evidence must be a photo…"; only the photo stored | Pass |
+| 103 | A before-repair video does not satisfy the Diagnosing rule | status = diagnosing after the rejected video; again with a before-stage video row added straight to `ticket_proofs` | Still blocked | "Upload a before-repair photo of the device before marking it Diagnosing."; still Pending (screenshot 22) | Pass |
+| 104 | After-repair photos and videos still upload | MP4 and PNG with stage After repair on T-004 | Both saved; neither unlocks Diagnosing | Saved as a video and a photo; Diagnosing still blocked | Pass |
+| 105 | Diagnosing after a valid before-repair photo | PNG with stage Before repair, then Mark as Diagnosing (admin on T-004 in the browser and over HTTP; joshua on T-007 after a rejected MP4) | Allowed | Both moved to Diagnosing (screenshots 24 and 25) | Pass |
+| 106 | Other users trying to get around the rule | rexter (not assigned) uploads to and changes the status of joshua's T-007; an upload with no login | Blocked, nothing saved | "Only the assigned technician or an admin can change proof for this ticket."; status unchanged; the logged-out request was sent to the login page | Pass |
+| 107 | Next-step button on the ticket page (follow-up to case 85) | T-004 in a browser, before and after the before-repair photo | Without the photo: hint and "Go to proof upload" instead of the button; with it: a "Mark as Diagnosing" button that changes the status | The label is built in view.php as "Mark as " + status name, which is why a text search for "Mark as Diagnosing" finds nothing; hint and link shown (screenshot 21); after the photo the "Mark as Diagnosing" button appeared and moved T-004 to Diagnosing (screenshot 25). The before-repair notice was also fixed to show as one paragraph | Pass |
+| 108 | Automated rule check, run again | tests/validation_test.php | Same as case 94 | 149 PASS, 0 FAIL | Pass |
+| 109 | Automated database constraint check | tests/db_constraint_test.php on a fresh install from csms_ws101.sql (17 checks) | All checks pass | 17 PASS, 0 FAIL | Pass |
+| 110 | Technician edits an assigned ticket and tries to remove or change the technician | rexter on T-002: edit form saved with an edited request, technician_id empty, then joshua's id | Other changes are saved, the assignment stays | The form no longer offers "Unassigned"; total cost saved, T-002 still assigned to rexter | Pass |
+| 111 | Admin removes the technician in the edit form | admin on T-002, technician = Unassigned | Allowed | "Ticket saved."; T-002 unassigned | Pass |
+| 112 | Reopen a cancelled ticket that has no before-repair photo | admin on T-006: cancelled → In Repair, cancelled → Diagnosing | Blocked | "Upload a before-repair photo of the device before marking it In Repair." (and Diagnosing); still Cancelled | Pass |
+| 113 | Reopen a cancelled ticket to Pending | admin on T-006: cancelled → Pending, no photo | Allowed | "Update saved."; status Pending | Pass |
+| 114 | Claim a closed ticket with an edited request | joshua posts action = claim on T-006 (cancelled) and T-001 (released), both unassigned for the test | Blocked, nothing saved | "This ticket can no longer be claimed. It is closed or someone else took it."; still unassigned, no note added | Pass |
+| 115 | Two technicians claim the same ticket at once; then a normal claim | T-007 given to rexter in an open transaction while joshua's claim was waiting; joshua claims T-004 | Only the first claim on T-007 counts; T-004 is claimed | joshua got the "can no longer be claimed" message, T-007 stayed with rexter with no extra note; T-004 assigned to joshua | Pass |
+| 116 | Automated rule check with the reopening rule | tests/validation_test.php (153 checks: adds 4 status changes from Cancelled) | All checks pass | 153 PASS, 0 FAIL | Pass |
+| 117 | Repeated letters or gibberish as a name on Register, New customer, Edit customer, My profile and Edit user | hhh, llll, aaaa, Hhhh Smith, hgcghsdbchjdsc, xzqwrtyplkjhg, hgfdsasdfghj, qqqwwwrrr, 123456, !!!@@@, blank, spaces only | Validation error, not saved | "Please remove repeated characters.", "Please enter a realistic name.", "Name cannot contain numbers.", "Name must contain valid alphabetic characters. ..." or "Name cannot be empty."; tables unchanged | Pass |
+| 118 | Invalid or suspicious email on the same five forms | hhh@gmail.com, qqqqqq@gmail.com, hgcghsdbchjdsc@gmail.com, jun@gmail.com12332, josh@gmail, josh..lim@gmail.com, josh@ gmail.com and others | Validation error, not saved | "Please check the email address for repeated characters.", "Please enter a valid email address." or the format message; tables unchanged | Pass |
+| 119 | Real names and emails are still accepted | José O'Connor-Reyes III, J. R. Smith, Ng; josh+test@example.com, jose+csms@hcdc.edu.ph, blank optional customer email | Saved as typed, with outer spaces trimmed | Saved | Pass |
+| 120 | Existing customers and users saved again without changes; duplicate email | the 5 customers, 3 users; ana.lim@email.com for a new customer | Saves allowed, duplicate still blocked | All saved; "This email is already used by another customer." | Pass |
+| 121 | Errors while typing and on leaving a field, in the browser | Register, New customer, My profile and Edit user with invalid, then corrected values | Error under the field, submit blocked, error removed once corrected | As expected on all four pages | Pass |
+| 122 | Automated rule check with the name and email rules | tests/validation_test.php (243 checks: adds 90 name and email checks) | All checks pass | 243 PASS, 0 FAIL | Pass |
+| 123 | Customer list has no Edit or Delete buttons | open the customer list as admin and as joshua | 8 columns and no row buttons; Edit on the customer's own page for both, Delete there for the admin only | As expected for both accounts | Pass |
+| 124 | Sort the customer list by Last visit | click the Last visit header twice | Oldest visit first, then newest first | Nov 10, 12, 15, 18, 19, then the reverse | Pass |
